@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clasificador de dígitos ONNX · {{ cfg.entorno | upper }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
+</head>
+<body>
+  <header class="cabecera entorno-{{ cfg.entorno }}">
+    <div class="contenedor fila">
+      <div>
+        <h1>Clasificador de dígitos manuscritos</h1>
+        <p class="subtitulo">Modelo ONNX desplegado automáticamente con GitHub Actions + Cloud Run</p>
+      </div>
+      <div class="insignias">
+        <span class="insignia">Entorno: <strong>{{ cfg.entorno | upper }}</strong></span>
+        <span class="insignia">Modelo: <strong>{{ cfg.modelo_nombre }} v{{ cfg.modelo_version }}</strong></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="contenedor rejilla">
+    <section class="tarjeta">
+      <h2>1. Dibuje un dígito (0 a 9)</h2>
+      <canvas id="lienzo" width="280" height="280" aria-label="Área de dibujo"></canvas>
+      <div class="botones">
+        <button id="predecir" class="primario">Predecir</button>
+        <button id="limpiar">Limpiar</button>
+        <label class="boton-archivo">Cargar imagen
+          <input id="archivo" type="file" accept="image/png,image/jpeg" hidden>
+        </label>
+      </div>
+      <p class="ayuda">Dibuje con el mouse o con el dedo, centrado y de buen tamaño.</p>
+    </section>
+
+    <section class="tarjeta">
+      <h2>2. Resultado</h2>
+      <div id="resultado" class="resultado vacio">Aún no hay predicción.</div>
+      <div id="barras" class="barras"></div>
+      <p id="detalle" class="ayuda"></p>
+    </section>
+  </main>
+
+  <footer class="contenedor pie">
+    API: <code>POST /predict</code> · <code>GET /health</code> · <a href="/docs">documentación</a> ·
+    Cada predicción se agrega a <code>predicciones_{{ cfg.entorno }}.txt</code>
+  </footer>
+
+  <script>
+    const lienzo = document.getElementById('lienzo');
+    const ctx = lienzo.getContext('2d');
+    let dibujando = false;
+
+    function limpiar() {
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, lienzo.width, lienzo.height);
+      document.getElementById('resultado').className = 'resultado vacio';
+      document.getElementById('resultado').textContent = 'Aún no hay predicción.';
+      document.getElementById('barras').innerHTML = '';
+      document.getElementById('detalle').textContent = '';
+    }
+    function posicion(e) {
+      const r = lienzo.getBoundingClientRect();
+      const p = e.touches ? e.touches[0] : e;
+      return [(p.clientX - r.left) * lienzo.width / r.width, (p.clientY - r.top) * lienzo.height / r.height];
+    }
+    function empezar(e) { dibujando = true; const [x, y] = posicion(e); ctx.beginPath(); ctx.moveTo(x, y); e.preventDefault(); }
+    function mover(e) {
+      if (!dibujando) return;
+      const [x, y] = posicion(e);
+      ctx.lineTo(x, y); ctx.strokeStyle = '#fff'; ctx.lineWidth = 20; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.stroke(); e.preventDefault();
+    }
+    function terminar() { dibujando = false; }
+    ['mousedown', 'touchstart'].forEach(ev => lienzo.addEventListener(ev, empezar));
+    ['mousemove', 'touchmove'].forEach(ev => lienzo.addEventListener(ev, mover));
+    ['mouseup', 'mouseleave', 'touchend'].forEach(ev => lienzo.addEventListener(ev, terminar));
+
+    async function enviar(imagenBase64) {
+      const res = document.getElementById('resultado');
+      res.className = 'resultado'; res.textContent = 'Prediciendo…';
+      try {
+        const r = await fetch('/predict', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({imagen_base64: imagenBase64, origen: 'web'})
+        });
+        const d = await r.json();
+        if (!r.ok) { res.className = 'resultado error'; res.textContent = d.detail?.[0]?.msg || d.detail || 'Error'; return; }
+        res.innerHTML = `<span class="digito">${d.prediccion}</span><span>Confianza: ${(d.confianza * 100).toFixed(1)} %</span>`;
+        document.getElementById('barras').innerHTML = d.probabilidades.map((p, i) =>
+          `<div class="barra ${i === d.prediccion ? 'activa' : ''}"><span>${i}</span>` +
+          `<div class="pista"><div class="relleno" style="width:${(p * 100).toFixed(1)}%"></div></div>` +
+          `<span>${(p * 100).toFixed(1)}%</span></div>`).join('');
+        document.getElementById('detalle').textContent =
+          `Modelo ${d.modelo} v${d.version_modelo} · ${d.latencia_ms} ms · ` +
+          (d.registrada ? 'registrada en el bucket' : 'NO se pudo registrar');
+      } catch (err) { res.className = 'resultado error'; res.textContent = 'No se pudo contactar al servicio'; }
+    }
+
+    document.getElementById('predecir').addEventListener('click', () => enviar(lienzo.toDataURL('image/png')));
+    document.getElementById('limpiar').addEventListener('click', limpiar);
+    document.getElementById('archivo').addEventListener('change', e => {
+      const f = e.target.files[0]; if (!f) return;
+      const lector = new FileReader();
+      lector.onload = () => {
+        const img = new Image();
+        img.onload = () => { limpiar(); ctx.drawImage(img, 0, 0, lienzo.width, lienzo.height); enviar(lector.result); };
+        img.src = lector.result;
+      };
+      lector.readAsDataURL(f); e.target.value = '';
+    });
+    limpiar();
+  </script>
+</body>
+</html>

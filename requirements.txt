@@ -1,0 +1,8 @@
+# Dependencias de la aplicación (van dentro del contenedor)
+fastapi==0.115.6
+uvicorn==0.34.0
+jinja2==3.1.5
+onnxruntime==1.20.1
+numpy==2.2.1
+pillow==11.1.0
+azure-storage-blob==12.24.0

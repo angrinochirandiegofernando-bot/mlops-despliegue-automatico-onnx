@@ -1,0 +1,12 @@
+.git/
+.github/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+tests/
+docs/
+scripts/
+predicciones_locales/
+artefactos/*.npz
+README.md

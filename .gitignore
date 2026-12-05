@@ -1,0 +1,17 @@
+# El modelo y los datos de prueba viven en el bucket, NUNCA en el repositorio
+*.onnx
+*.npz
+artefactos/
+
+# Predicciones registradas en ejecuciones locales
+predicciones_locales/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Credenciales (nunca se suben)
+*.json.key
+credenciales*.json
