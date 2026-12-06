@@ -31,12 +31,12 @@ concurrency:               # nunca dos despliegues simultáneos a la misma rama
 
 env:
   # Identificadores (no son secretos: sin la credencial federada no dan acceso)
-  AZURE_CLIENT_ID: CLIENT_ID_PENDIENTE
-  AZURE_TENANT_ID: TENANT_ID_PENDIENTE
-  AZURE_SUBSCRIPTION_ID: SUBSCRIPTION_ID_PENDIENTE
+  AZURE_CLIENT_ID: 6df1c9ec-8436-477e-98b9-5d3cda39337d
+  AZURE_TENANT_ID: e994072b-523e-4bfe-86e2-442c5e10b244
+  AZURE_SUBSCRIPTION_ID: 27b7cadc-a6f1-41e8-9ff2-3b9e1ee36e2e
   GRUPO: rg-mlops-onnx
-  ACR: ACR_PENDIENTE
-  CUENTA_STORAGE: CUENTA_PENDIENTE
+  ACR: acrmlopsonnxangrino
+  CUENTA_STORAGE: mlopsonnxangrino
   APP: mnist-onnx-${{ github.ref_name }}
 
 jobs:

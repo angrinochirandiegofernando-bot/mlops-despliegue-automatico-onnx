@@ -13,8 +13,8 @@ Cada predicción que hacen los usuarios queda registrada en `predicciones_dev.tx
 
 | Entorno | Rama | Endpoint (interfaz web + API) |
 |---|---|---|
-| **Desarrollo** | `dev` | URL_DEV_PENDIENTE |
-| **Producción** | `prod` | URL_PROD_PENDIENTE |
+| **Desarrollo** | `dev` | https://mnist-onnx-dev.thankfulbush-6c2b10ed.westus2.azurecontainerapps.io |
+| **Producción** | `prod` | https://mnist-onnx-prod.thankfulbush-6c2b10ed.westus2.azurecontainerapps.io |
 
 ---
 
@@ -87,15 +87,15 @@ flowchart LR
 | Entrada | `Input3`: float32 `[1, 1, 28, 28]`, píxeles de 0 a 255, dígito blanco sobre fondo negro |
 | Salida | `Plus214_Output_0`: float32 `[1, 10]`, un puntaje por dígito (se convierte a probabilidades con softmax) |
 | Desempeño medido | Accuracy de **0,9891** en las 10.000 imágenes de prueba de MNIST |
-| Ubicación | `https://CUENTA_PENDIENTE.blob.core.windows.net/mlops/modelos/`. **El archivo `.onnx` no está en el repositorio** (está en `.gitignore`) |
+| Ubicación | `https://mlopsonnxangrino.blob.core.windows.net/mlops/modelos/`. **El archivo `.onnx` no está en el repositorio** (está en `.gitignore`) |
 
 **¿Cómo se referencia el modelo?** En [`config/modelo.env`](config/modelo.env):
 
 ```env
 MODELO_NOMBRE=mnist-8
 MODELO_VERSION=1.0.0
-MODELO_URI=https://CUENTA_PENDIENTE.blob.core.windows.net/mlops/modelos/mnist-8.onnx
-DATOS_PRUEBA_URI=https://CUENTA_PENDIENTE.blob.core.windows.net/mlops/datos/mnist_test.npz
+MODELO_URI=https://mlopsonnxangrino.blob.core.windows.net/mlops/modelos/mnist-8.onnx
+DATOS_PRUEBA_URI=https://mlopsonnxangrino.blob.core.windows.net/mlops/datos/mnist_test.npz
 ACCURACY_MINIMA=0.98
 ACCURACY_REFERENCIA=0.9891
 TOLERANCIA_ACCURACY=0.01
@@ -151,7 +151,7 @@ Detalles importantes:
 |---|---|
 | Origen | Conjunto de prueba oficial de MNIST (10.000 imágenes que el modelo no vio al entrenar) |
 | Formato | `mnist_test.npz`: `imagenes` uint8 `(10000, 28, 28)` y `etiquetas` uint8 `(10000,)` |
-| Ubicación | `https://CUENTA_PENDIENTE.blob.core.windows.net/mlops/datos/mnist_test.npz`. **No está en el repositorio** |
+| Ubicación | `https://mlopsonnxangrino.blob.core.windows.net/mlops/datos/mnist_test.npz`. **No está en el repositorio** |
 | Cómo se generó | [`scripts/preparar_datos_prueba.py`](scripts/preparar_datos_prueba.py), ejecutado por `infra/setup_azure.sh` |
 | Cómo se obtiene en CI | `bash scripts/descargar_artefactos.sh` en la etapa test |
 
@@ -186,7 +186,7 @@ Detalles importantes:
 Ejemplo con `curl` (Git Bash o Linux):
 
 ```bash
-URL=URL_DEV_PENDIENTE
+URL=https://mnist-onnx-dev.thankfulbush-6c2b10ed.westus2.azurecontainerapps.io
 curl -s "$URL/health"
 curl -s -X POST "$URL/predict" -H "Content-Type: application/json" \
   -d "{\"pixeles\": [$(python -c "print(','.join(['0']*784))")]}"
@@ -213,8 +213,8 @@ Cada llamada a `/predict` (desde la web o desde la API) **agrega una línea** al
 
 | Entorno | Archivo |
 |---|---|
-| dev | `https://CUENTA_PENDIENTE.blob.core.windows.net/mlops/predicciones/predicciones_dev.txt` |
-| prod | `https://CUENTA_PENDIENTE.blob.core.windows.net/mlops/predicciones/predicciones_prod.txt` |
+| dev | `https://mlopsonnxangrino.blob.core.windows.net/mlops/predicciones/predicciones_dev.txt` |
+| prod | `https://mlopsonnxangrino.blob.core.windows.net/mlops/predicciones/predicciones_prod.txt` |
 
 Formato de cada línea:
 
@@ -229,7 +229,7 @@ Así se puede monitorear después: cuántas predicciones hace cada modelo, la di
 Para ver el archivo, desde el portal de Azure (*Storage account → Contenedores → mlops → predicciones*) o con:
 
 ```bash
-az storage blob download --blob-url https://CUENTA_PENDIENTE.blob.core.windows.net/mlops/predicciones/predicciones_prod.txt \
+az storage blob download --blob-url https://mlopsonnxangrino.blob.core.windows.net/mlops/predicciones/predicciones_prod.txt \
   --file - --auth-mode login
 ```
 
@@ -279,8 +279,8 @@ curl -sL https://raw.githubusercontent.com/angrinochirandiegofernando-bot/mlops-
 | Recurso | Nombre | Configuración |
 |---|---|---|
 | Grupo de recursos | `rg-mlops-onnx` | Agrupa todo el proyecto |
-| Storage + contenedor | `CUENTA_PENDIENTE` / `mlops` | Privado (sin acceso público), TLS 1.2 |
-| Container Registry | `ACR_PENDIENTE` | SKU Basic |
+| Storage + contenedor | `mlopsonnxangrino` / `mlops` | Privado (sin acceso público), TLS 1.2 |
+| Container Registry | `acrmlopsonnxangrino` | SKU Basic |
 | Entorno de Container Apps | `cae-mlops-onnx` | Sin envío de logs a Log Analytics, para no generar costo |
 | Container Apps | `mnist-onnx-dev`, `mnist-onnx-prod` | 0,5 vCPU, 1 GiB, de **0 a 2 réplicas**, ingreso https público |
 | Identidad de GitHub | `id-github-despliegue` | Roles: Contributor (grupo), AcrPush (registro), Storage Blob Data Reader (almacenamiento). Credenciales federadas solo para este repositorio |
