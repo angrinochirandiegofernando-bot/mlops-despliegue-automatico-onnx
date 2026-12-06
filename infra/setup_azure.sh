@@ -93,16 +93,24 @@ az storage blob list --connection-string "$CONEXION" --container-name "$CONTENED
   --query "[].{blob:name, bytes:properties.contentLength}" -o table
 
 echo "== 3. Container Registry (imagen inicial de marcador de posición)"
-az acr create --name "$ACR" --resource-group "$GRUPO" --location "$REGION" --sku Basic --output none
+az acr show --name "$ACR" --output none 2>/dev/null || \
+  az acr create --name "$ACR" --resource-group "$GRUPO" --location "$REGION" --sku Basic --output none
 az acr import --name "$ACR" --source mcr.microsoft.com/k8se/quickstart:latest --image mnist-onnx:inicial --force --output none
+# Las apps descargan las imágenes con el usuario del registro; la contraseña queda
+# como secreto cifrado dentro de cada Container App (no en el código ni en GitHub).
+az acr update --name "$ACR" --admin-enabled true --output none
+ACR_USUARIO=$(az acr credential show --name "$ACR" --query username -o tsv)
+ACR_CLAVE=$(az acr credential show --name "$ACR" --query "passwords[0].value" -o tsv)
 
 echo "== 4. Entorno de Container Apps y aplicaciones dev y prod"
-az containerapp env create --name "$ENTORNO_APPS" --resource-group "$GRUPO" --location "$REGION" \
-  --logs-destination none --output none
+az containerapp env show --name "$ENTORNO_APPS" --resource-group "$GRUPO" --output none 2>/dev/null || \
+  az containerapp env create --name "$ENTORNO_APPS" --resource-group "$GRUPO" --location "$REGION" \
+    --logs-destination none --output none
 for E in dev prod; do
+  az containerapp show --name "mnist-onnx-${E}" --resource-group "$GRUPO" --output none 2>/dev/null && continue
   az containerapp create --name "mnist-onnx-${E}" --resource-group "$GRUPO" --environment "$ENTORNO_APPS" \
     --image "${ACR}.azurecr.io/mnist-onnx:inicial" \
-    --registry-server "${ACR}.azurecr.io" --registry-identity system \
+    --registry-server "${ACR}.azurecr.io" --registry-username "$ACR_USUARIO" --registry-password "$ACR_CLAVE" \
     --ingress external --target-port 80 \
     --cpu 0.5 --memory 1.0Gi --min-replicas 0 --max-replicas 2 \
     --secrets "conexion-storage=${CONEXION}" \
@@ -122,7 +130,10 @@ asignar "Contributor" "$(az group show --name "$GRUPO" --query id -o tsv)"
 asignar "AcrPush" "$(az acr show --name "$ACR" --query id -o tsv)"
 asignar "Storage Blob Data Reader" "$(az storage account show --name "$CUENTA" --resource-group "$GRUPO" --query id -o tsv)"
 for S in "ref:refs/heads/dev" "ref:refs/heads/prod" "environment:dev" "environment:prod"; do
-  az identity federated-credential create --name "github-$(echo "$S" | tr ':/' '--')" \
+  NOMBRE_CRED="github-$(echo "$S" | tr ':/' '--')"
+  az identity federated-credential show --name "$NOMBRE_CRED" --identity-name "$IDENTIDAD" \
+    --resource-group "$GRUPO" --output none 2>/dev/null && continue
+  az identity federated-credential create --name "$NOMBRE_CRED" \
     --identity-name "$IDENTIDAD" --resource-group "$GRUPO" \
     --issuer "https://token.actions.githubusercontent.com" --subject "repo:${REPO_GITHUB}:${S}" \
     --audiences "api://AzureADTokenExchange" --output none
