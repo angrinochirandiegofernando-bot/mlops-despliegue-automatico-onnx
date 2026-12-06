@@ -137,7 +137,7 @@ Archivo: [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml). Se dispar
 Detalles importantes:
 - **Un endpoint por rama:** la aplicación se llama `mnist-onnx-${{ github.ref_name }}`, así que la misma definición sirve para `dev` y `prod`.
 - **Entornos de GitHub:** el job build/promote usa `environment: dev|prod`, de modo que la pestaña *Environments* del repositorio muestra el historial de despliegues con su URL.
-- **Revisiones trazables:** cada despliegue crea una revisión de Container Apps con el sufijo `r<número de ejecución>-<commit>`.
+- **Revisiones trazables:** cada despliegue crea una revisión nueva de Container Apps que usa la imagen etiquetada con el commit (`mnist-onnx:<commit>`), así que siempre se sabe qué código y qué modelo está sirviendo cada endpoint.
 - **Sin despliegues simultáneos:** `concurrency` evita que dos pushes seguidos a la misma rama se desplieguen al mismo tiempo.
 - **Sin contraseñas:** GitHub obtiene un token OIDC que Azure solo acepta si viene de **este repositorio** y de la rama o entorno `dev` o `prod`.
 

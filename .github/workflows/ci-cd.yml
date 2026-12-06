@@ -134,7 +134,6 @@ jobs:
           az containerapp ingress update --name "${APP}" --resource-group "${GRUPO}" --target-port 8080 --output none
           az containerapp update --name "${APP}" --resource-group "${GRUPO}" \
             --image "${IMAGEN}:${GITHUB_SHA::7}" \
-            --revision-suffix "r${{ github.run_number }}-${GITHUB_SHA::7}" \
             --set-env-vars "ENTORNO=${{ github.ref_name }}" \
                            "MODELO_NOMBRE=${{ steps.modelo.outputs.MODELO_NOMBRE }}" \
                            "MODELO_VERSION=${{ steps.modelo.outputs.MODELO_VERSION }}" \
