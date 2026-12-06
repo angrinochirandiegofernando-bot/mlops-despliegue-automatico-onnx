@@ -258,7 +258,6 @@ mlops-despliegue-automatico-onnx/
 │   ├── conftest.py
 │   ├── test_modelo.py            # Pruebas del modelo (respuesta y métrica)
 │   └── test_app.py               # Pruebas de la API
-├── docs/guion_video.md           # Guion de la sustentación en video
 ├── Dockerfile
 ├── requirements.txt              # Dependencias de la aplicación
 ├── requirements-dev.txt          # + pytest y httpx para la etapa test

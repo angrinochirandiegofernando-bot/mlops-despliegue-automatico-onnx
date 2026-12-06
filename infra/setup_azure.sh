@@ -159,14 +159,24 @@ asignar() {  # $1 = rol, $2 = alcance
 asignar "Contributor" "$(az group show --name "$GRUPO" --query id -o tsv)"
 asignar "AcrPush" "$(az acr show --name "$ACR" --query id -o tsv)"
 asignar "Storage Blob Data Reader" "$(az storage account show --name "$CUENTA" --resource-group "$GRUPO" --query id -o tsv)"
-for S in "ref:refs/heads/dev" "ref:refs/heads/prod" "environment:dev" "environment:prod"; do
-  NOMBRE_CRED="github-$(echo "$S" | tr ':/' '--')"
-  az identity federated-credential show --name "$NOMBRE_CRED" --identity-name "$IDENTIDAD" \
-    --resource-group "$GRUPO" --output none 2>/dev/null && continue
-  az identity federated-credential create --name "$NOMBRE_CRED" \
-    --identity-name "$IDENTIDAD" --resource-group "$GRUPO" \
-    --issuer "https://token.actions.githubusercontent.com" --subject "repo:${REPO_GITHUB}:${S}" \
-    --audiences "api://AzureADTokenExchange" --output none
+# GitHub puede emitir el "subject" del token en dos formatos:
+#   clásico:              repo:usuario/repositorio:ref:refs/heads/dev
+#   con IDs inmutables:   repo:usuario@<id>/repositorio@<id>:ref:refs/heads/dev
+# Se registran ambos para que el login funcione con cualquiera de los dos.
+INFO_REPO=$(curl -sf "https://api.github.com/repos/${REPO_GITHUB}")
+ID_USUARIO=$(echo "$INFO_REPO" | python3 -c "import sys,json;print(json.load(sys.stdin)['owner']['id'])")
+ID_REPO=$(echo "$INFO_REPO" | python3 -c "import sys,json;print(json.load(sys.stdin)['id'])")
+REPO_CON_IDS="${REPO_GITHUB%%/*}@${ID_USUARIO}/${REPO_GITHUB##*/}@${ID_REPO}"
+for PREFIJO in "github:${REPO_GITHUB}" "gh-id:${REPO_CON_IDS}"; do
+  for S in "ref:refs/heads/dev" "ref:refs/heads/prod" "environment:dev" "environment:prod"; do
+    NOMBRE_CRED="${PREFIJO%%:*}-$(echo "$S" | tr ':/' '--')"
+    az identity federated-credential show --name "$NOMBRE_CRED" --identity-name "$IDENTIDAD" \
+      --resource-group "$GRUPO" --output none 2>/dev/null && continue
+    az identity federated-credential create --name "$NOMBRE_CRED" \
+      --identity-name "$IDENTIDAD" --resource-group "$GRUPO" \
+      --issuer "https://token.actions.githubusercontent.com" --subject "repo:${PREFIJO#*:}:${S}" \
+      --audiences "api://AzureADTokenExchange" --output none
+  done
 done
 
 echo
