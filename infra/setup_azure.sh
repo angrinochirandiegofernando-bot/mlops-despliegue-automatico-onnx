@@ -34,7 +34,22 @@ ZOO="https://github.com/onnx/models/raw/main/validated/vision/classification/mni
 
 SUSCRIPCION=$(az account show --query id -o tsv)
 TENANT=$(az account show --query tenantId -o tsv)
-echo "Suscripción: $(az account show --query name -o tsv) (${SUSCRIPCION}) | región: ${REGION}"
+
+# Las suscripciones de estudiante restringen las regiones con una política de Azure.
+# Si la región elegida no está permitida, se usa una permitida (de preferencia en América).
+PERMITIDAS=$(az policy assignment list --disable-scope-strict-match \
+  --query "[].parameters.listOfAllowedLocations.value[]" -o tsv 2>/dev/null | tr -d '\r' | sort -u || true)
+if [ -n "$PERMITIDAS" ]; then
+  echo "Regiones permitidas por la suscripción: $(echo $PERMITIDAS)"
+  if ! echo "$PERMITIDAS" | grep -qx "$REGION"; then
+    for R in eastus2 centralus southcentralus westus2 westus3 northcentralus westus canadacentral brazilsouth \
+             mexicocentral northeurope westeurope uksouth francecentral swedencentral; do
+      if echo "$PERMITIDAS" | grep -qx "$R"; then REGION="$R"; break; fi
+    done
+    echo "$PERMITIDAS" | grep -qx "$REGION" || REGION=$(echo "$PERMITIDAS" | head -n 1)
+  fi
+fi
+echo "Suscripción: $(az account show --query name -o tsv) (${SUSCRIPCION}) | región elegida: ${REGION}"
 
 echo "== 0. Registrar proveedores de recursos"
 for P in Microsoft.App Microsoft.ContainerRegistry Microsoft.Storage Microsoft.ManagedIdentity Microsoft.OperationalInsights; do
@@ -43,7 +58,9 @@ done
 az extension add --name containerapp --upgrade --only-show-errors --output none
 
 echo "== 1. Grupo de recursos y Storage"
-az group create --name "$GRUPO" --location "$REGION" --output none
+# (el grupo solo guarda metadatos; si ya existe en otra región, se reutiliza)
+az group show --name "$GRUPO" --output none 2>/dev/null || \
+  az group create --name "$GRUPO" --location "$REGION" --output none
 az storage account create --name "$CUENTA" --resource-group "$GRUPO" --location "$REGION" \
   --sku Standard_LRS --kind StorageV2 --allow-blob-public-access false --min-tls-version TLS1_2 --output none
 CONEXION=$(az storage account show-connection-string --name "$CUENTA" --resource-group "$GRUPO" -o tsv)
