@@ -116,17 +116,19 @@ sleep 20
 
 crear_o_reparar() {  # $1 = dev | prod
   local APP="mnist-onnx-$1"
-  if az containerapp show --name "$APP" --resource-group "$GRUPO" --output none 2>/dev/null; then
-    # La app existe (quizá con una revisión fallida): se actualizan credenciales e imagen.
-    az containerapp registry set --name "$APP" --resource-group "$GRUPO" --server "${ACR}.azurecr.io" \
-      --username "$ACR_USUARIO" --password "$ACR_CLAVE" --output none
-    az containerapp secret set --name "$APP" --resource-group "$GRUPO" \
-      --secrets "conexion-storage=${CONEXION}" --output none
-    az containerapp update --name "$APP" --resource-group "$GRUPO" \
-      --image "${ACR}.azurecr.io/mnist-onnx:inicial" --revision-suffix "inicial-$(date +%s)" \
-      --set-env-vars "ENTORNO=$1" "CONTENEDOR_STORAGE=${CONTENEDOR}" "AZURE_STORAGE_CONNECTION_STRING=secretref:conexion-storage" \
-      --output none
-  else
+  local ESTADO
+  ESTADO=$(az containerapp show --name "$APP" --resource-group "$GRUPO" \
+    --query "{p:properties.provisioningState, i:identity.type}" -o tsv 2>/dev/null || true)
+  if [ -n "$ESTADO" ] && [ "$(echo "$ESTADO" | cut -f1)" = "Succeeded" ] && ! echo "$ESTADO" | grep -q "SystemAssigned"; then
+    echo "   ${APP} ya existe y está sana: se conserva"
+    return 0
+  fi
+  if [ -n "$ESTADO" ]; then
+    # Quedó a medias en un intento anterior: se borra (no tiene datos) y se crea limpia.
+    echo "   ${APP} quedó defectuosa (${ESTADO//$'\t'/ / }): se elimina y se vuelve a crear"
+    az containerapp delete --name "$APP" --resource-group "$GRUPO" --yes --output none
+  fi
+  if true; then
     az containerapp create --name "$APP" --resource-group "$GRUPO" --environment "$ENTORNO_APPS" \
       --image "${ACR}.azurecr.io/mnist-onnx:inicial" \
       --registry-server "${ACR}.azurecr.io" --registry-username "$ACR_USUARIO" --registry-password "$ACR_CLAVE" \
