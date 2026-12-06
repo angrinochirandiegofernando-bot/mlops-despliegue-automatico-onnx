@@ -106,16 +106,44 @@ echo "== 4. Entorno de Container Apps y aplicaciones dev y prod"
 az containerapp env show --name "$ENTORNO_APPS" --resource-group "$GRUPO" --output none 2>/dev/null || \
   az containerapp env create --name "$ENTORNO_APPS" --resource-group "$GRUPO" --location "$REGION" \
     --logs-destination none --output none
+echo "Esperando a que las credenciales del registro queden activas..."
+for i in $(seq 1 12); do
+  az acr repository show-tags --name "$ACR" --repository mnist-onnx --username "$ACR_USUARIO" \
+    --password "$ACR_CLAVE" --output none 2>/dev/null && break
+  sleep 10
+done
+sleep 20
+
+crear_o_reparar() {  # $1 = dev | prod
+  local APP="mnist-onnx-$1"
+  if az containerapp show --name "$APP" --resource-group "$GRUPO" --output none 2>/dev/null; then
+    # La app existe (quizá con una revisión fallida): se actualizan credenciales e imagen.
+    az containerapp registry set --name "$APP" --resource-group "$GRUPO" --server "${ACR}.azurecr.io" \
+      --username "$ACR_USUARIO" --password "$ACR_CLAVE" --output none
+    az containerapp secret set --name "$APP" --resource-group "$GRUPO" \
+      --secrets "conexion-storage=${CONEXION}" --output none
+    az containerapp update --name "$APP" --resource-group "$GRUPO" \
+      --image "${ACR}.azurecr.io/mnist-onnx:inicial" --revision-suffix "inicial-$(date +%s)" \
+      --set-env-vars "ENTORNO=$1" "CONTENEDOR_STORAGE=${CONTENEDOR}" "AZURE_STORAGE_CONNECTION_STRING=secretref:conexion-storage" \
+      --output none
+  else
+    az containerapp create --name "$APP" --resource-group "$GRUPO" --environment "$ENTORNO_APPS" \
+      --image "${ACR}.azurecr.io/mnist-onnx:inicial" \
+      --registry-server "${ACR}.azurecr.io" --registry-username "$ACR_USUARIO" --registry-password "$ACR_CLAVE" \
+      --ingress external --target-port 80 \
+      --cpu 0.5 --memory 1.0Gi --min-replicas 0 --max-replicas 2 \
+      --secrets "conexion-storage=${CONEXION}" \
+      --env-vars "ENTORNO=$1" "CONTENEDOR_STORAGE=${CONTENEDOR}" "AZURE_STORAGE_CONNECTION_STRING=secretref:conexion-storage" \
+      --output none
+  fi
+}
 for E in dev prod; do
-  az containerapp show --name "mnist-onnx-${E}" --resource-group "$GRUPO" --output none 2>/dev/null && continue
-  az containerapp create --name "mnist-onnx-${E}" --resource-group "$GRUPO" --environment "$ENTORNO_APPS" \
-    --image "${ACR}.azurecr.io/mnist-onnx:inicial" \
-    --registry-server "${ACR}.azurecr.io" --registry-username "$ACR_USUARIO" --registry-password "$ACR_CLAVE" \
-    --ingress external --target-port 80 \
-    --cpu 0.5 --memory 1.0Gi --min-replicas 0 --max-replicas 2 \
-    --secrets "conexion-storage=${CONEXION}" \
-    --env-vars "ENTORNO=${E}" "CONTENEDOR_STORAGE=${CONTENEDOR}" "AZURE_STORAGE_CONNECTION_STRING=secretref:conexion-storage" \
-    --output none
+  for INTENTO in 1 2 3; do
+    echo "-- Container App mnist-onnx-${E} (intento ${INTENTO})"
+    crear_o_reparar "$E" && break
+    [ "$INTENTO" = 3 ] && { echo "No se pudo crear mnist-onnx-${E}"; exit 1; }
+    sleep 30
+  done
 done
 
 echo "== 5. Identidad de GitHub Actions (OIDC, sin contraseñas)"
